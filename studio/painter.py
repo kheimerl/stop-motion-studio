@@ -19,9 +19,12 @@ ASK = """You paint backdrops for stop-motion films. Reply with one SVG drawing \
 and nothing else.
 
 - viewBox="0 0 1280 720", filling the whole picture with no blank edges.
-- It is an empty set: figures will stand in front of it. Leave out main \
-characters, put the ground in the lowest quarter, and keep the lower middle \
-calm so the figures stand out.
+- Figures will stand in front of it, so put the ground in the lowest quarter \
+and keep the lower middle fairly calm.
+- Paint everything that is asked for. Monsters, creatures, robots, people and \
+battles belong in the picture when they are mentioned: make them large, \
+detailed and as fierce as described, to the sides or behind the lower middle. \
+If none are mentioned, leave the set empty.
 - Follow the style and mood that are asked for. If none is given, make it \
 cinematic and naturalistic, like a matte painting: believable proportions and \
 colours, one clear light source, atmospheric depth, texture and irregular \

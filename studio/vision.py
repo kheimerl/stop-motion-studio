@@ -187,8 +187,12 @@ def fill(img, size):
 # --------------------------------------------- combining with the AI's opinion
 
 def sharpen(guess):
-    """Turn a hesitant 0..1 guess into a firm mask with soft edges."""
-    x = np.clip((guess - 0.3) / 0.4, 0, 1)
+    """Turn a hesitant 0..1 guess into a firm mask with soft edges.
+
+    Generous on purpose: something only one of two models noticed (a guess of
+    0.5) is kept whole. A bit of clutter is better than half a monster.
+    """
+    x = np.clip((guess - 0.15) / 0.25, 0, 1)
     return x * x * (3 - 2 * x)
 
 
@@ -201,7 +205,7 @@ def combine(guess, img, stage):
     added = figure_mask(img, stage)
     a = cv2.GaussianBlur(img, (9, 9), 0).astype(np.float32)
     b = cv2.GaussianBlur(stage, (9, 9), 0).astype(np.float32)
-    calm = (added < 0.05) & (guess < 0.3)
+    calm = (added < 0.05) & (guess < 0.15)
     if calm.mean() > 0.1:
         some = calm[::4, ::4]
         b *= np.clip(np.median(a[::4, ::4][some] / np.maximum(b[::4, ::4][some], 1), axis=0), 0.7, 1.4)

@@ -151,3 +151,8 @@ def test_empty_stage_corrects_the_ai():
     assert mask[220:480, 220:420].mean() > 0.95
     assert mask[320:580, 820:1020].mean() > 0.95
     assert mask[30:150, 910:1190].mean() < 0.1
+
+
+def test_a_toy_only_one_model_noticed_is_kept_whole():
+    assert vision.sharpen(np.float32([0.5])) == 1
+    assert vision.sharpen(np.float32([0.1])) == 0

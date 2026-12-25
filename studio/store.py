@@ -31,6 +31,7 @@ import numpy as np
 from . import cutout, vision
 
 FPS = 8  # pictures per second in the finished movie
+LOOK = 2  # raise this when finished pictures should be made afresh
 HERE = Path(__file__).parent
 ID = re.compile(r"[a-z0-9]{1,40}")
 
@@ -266,7 +267,7 @@ class Store:
     @staticmethod
     def versions(scene):
         """A tag per frame that changes whenever its finished picture would."""
-        h = hashlib.sha1(repr((scene["stage"], cutout.ready())).encode())
+        h = hashlib.sha1(repr((LOOK, scene["stage"], cutout.ready())).encode())
         tags = []
         for fid, bid in zip(scene["frames"], Store.places(scene)):
             h.update(fid.encode())
