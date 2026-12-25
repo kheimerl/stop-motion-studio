@@ -45,3 +45,7 @@ Also needs `ffmpeg`, and Ubuntu's `python3-gi` and `gir1.2-rsvg-2.0` for Claude'
 
 Tests: `.venv/bin/python -m pytest tests`. To try it without a camera:
 `./stop-motion-studio --fake-camera --port 8799 --movies /tmp/try`.
+
+## License
+
+[MIT](LICENSE). The AI models are downloaded separately and have their own terms.
