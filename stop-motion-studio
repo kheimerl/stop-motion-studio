@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opens Stop Motion Studio. Extra options: ./stop-motion-studio --help
+cd "$(dirname "$(readlink -f "$0")")" && exec .venv/bin/python -m studio.server "$@"

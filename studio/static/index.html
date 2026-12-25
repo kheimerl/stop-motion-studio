@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop Motion Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main id="home" hidden>
+  <h1>🎬 My Movies</h1>
+  <div id="movies"></div>
+</main>
+
+<main id="studio" hidden>
+  <header>
+    <button id="go-home"><i>🏠</i>Home</button>
+    <button id="title" title="Change the name"></button>
+    <button id="save"><i>🎁</i>Save</button>
+  </header>
+
+  <section id="stage">
+    <div id="screen">
+      <img id="live" alt="">
+      <img id="ghost" alt="" hidden>
+      <canvas id="player" width="1280" height="720" hidden></canvas>
+      <img id="look" alt="" hidden>
+      <div id="trouble" hidden></div>
+      <div id="wait" hidden></div>
+      <div id="flash"></div>
+      <div id="hint" hidden></div>
+    </div>
+    <nav id="tools">
+      <button id="place"><i>🌄</i>Place</button>
+      <button id="snap" aria-label="Take a picture">📷</button>
+      <button id="play"><i>▶️</i>Play</button>
+      <button id="oops"><i>↩️</i>Oops</button>
+    </nav>
+    <nav id="stage-tools" hidden>
+      <button id="cancel"><i>✖️</i>Go back</button>
+      <button id="stage-snap" aria-label="Take the picture">📷</button>
+    </nav>
+    <nav id="look-tools" hidden>
+      <button id="keep"><i>👍</i>Keep it</button>
+      <button id="throw"><i>🗑️</i>Throw away</button>
+      <button id="change"><i>🌄</i>Change place</button>
+      <button id="from-here"><i>🌄</i>New place from here</button>
+    </nav>
+  </section>
+
+  <footer id="strip"></footer>
+</main>
+
+<dialog id="places">
+  <button class="close" aria-label="Close">✖️</button>
+  <h2 id="place-title"></h2>
+  <div id="place-list"></div>
+  <button id="new-stage" class="quiet">📷 Toys not cut out well? Take a picture of the empty stage</button>
+</dialog>
+
+<dialog id="wish">
+  <button class="close" aria-label="Close">✖️</button>
+  <form id="wish-form">
+    <h2>✨ What should Claude paint?</h2>
+    <div class="say">
+      <input id="wish-text" maxlength="200" autocomplete="off" placeholder="a candy castle in the clouds">
+      <button type="button" class="mic" aria-label="Say it">🎤</button>
+    </div>
+    <p class="heard"></p>
+    <button class="go">🎨 Paint it!</button>
+  </form>
+  <div id="painting" hidden><i>🎨</i><h2>Claude is painting… it takes about half a minute</h2>
+    <p>If you close this, look for your picture in Places later.</p></div>
+</dialog>
+
+<dialog id="rename">
+  <button class="close" aria-label="Close">✖️</button>
+  <form id="rename-form">
+    <h2>✏️ What is your movie called?</h2>
+    <div class="say">
+      <input id="rename-text" maxlength="40" autocomplete="off">
+      <button type="button" class="mic" aria-label="Say it">🎤</button>
+    </div>
+    <p class="heard"></p>
+    <button class="go">👍 Done</button>
+  </form>
+</dialog>
+
+<dialog id="bin">
+  <h2>Throw away this movie?</h2>
+  <img id="bin-cover" alt="">
+  <div id="bin-name"></div>
+  <div class="choice">
+    <button id="bin-no" class="go" autofocus>👍 Keep it</button>
+    <button id="bin-yes" class="go">🗑️ Throw away</button>
+  </div>
+</dialog>
+
+<dialog id="message">
+  <div id="message-text"></div>
+  <button class="go">👍 OK</button>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
