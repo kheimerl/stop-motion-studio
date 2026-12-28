@@ -216,3 +216,30 @@ def combine(guess, img, stage):
     # Something was added that the AI overlooked: a solid lump, not a thin edge.
     lump = cv2.morphologyEx(added, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
     return np.maximum(sharpen(guess), lump) * (1 - same)
+
+
+# ------------------------------------------------------------ see-through things
+
+def resize_clear(img, scale):
+    """Resize a BGRA picture without a dark or bright rim appearing around it."""
+    size = max(1, round(img.shape[1] * scale)), max(1, round(img.shape[0] * scale))
+    how = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    alpha = img[..., 3:].astype(np.float32) / 255
+    solid = cv2.resize(np.dstack([img[..., :3] * alpha, alpha]).astype(np.float32), size, interpolation=how)
+    colour = solid[..., :3] / np.maximum(solid[..., 3:], 1e-4)
+    return np.uint8(np.clip(np.dstack([colour, solid[..., 3] * 255]) + 0.5, 0, 255))
+
+
+def stick(picture, thing, x, y, size, flip=False):
+    """Put a BGRA thing on a picture: centre at x, y and `size` wide, as shares of it."""
+    h, w = picture.shape[:2]
+    thing = resize_clear(thing[:, ::-1] if flip else thing, size * w / thing.shape[1])
+    th, tw = thing.shape[:2]
+    left, top = round(x * w - tw / 2), round(y * h - th / 2)
+    x0, y0, x1, y1 = max(left, 0), max(top, 0), min(left + tw, w), min(top + th, h)
+    if x0 >= x1 or y0 >= y1:
+        return picture
+    part = thing[y0 - top:y1 - top, x0 - left:x1 - left].astype(np.float32)
+    out = picture.copy()
+    out[y0:y1, x0:x1] = composite(part[..., :3], part[..., 3] / 255, picture[y0:y1, x0:x1])
+    return out

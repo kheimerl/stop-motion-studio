@@ -37,7 +37,10 @@ function say(emoji, text, small = "") {
 const TROUBLE = {
   camera: ["📷", "The camera isn't ready. Is it plugged in?"],
   mic: ["🎤", "I can't find a microphone."],
-  paint: ["🎨", "That painting didn't work. Let's try again!"],
+  paint: ["🎨", "That didn't work. Let's try again!"],
+  refused: ["🙅", "Meshy didn't want to make that one. Try other words!"],
+  "meshy-key": ["🔑", "Meshy doesn't know us. Ask a grown-up!", "The Meshy API key is missing or was refused. See the README."],
+  "meshy-credits": ["🪙", "Meshy can't make more right now. Ask a grown-up!", "The Meshy account is out of credits, or its plan does not include the API (Pro or higher)."],
 };
 
 // One job at a time, so an excited finger can't start two.
@@ -174,6 +177,8 @@ function refresh() {
   $("oops").disabled = busy || !last || mode === "play";
   $("play").disabled = mode !== "play" && (busy || empty);
   $("save").disabled = busy || empty;
+  $("add").disabled = busy || mode === "play";
+  drawThings();
   drawStrip();
 }
 
@@ -186,7 +191,7 @@ function drawStrip() {
   const groups = movie.scenes.map((s, i) => {
     const box = el("div", { className: "scene" + (s.id === sceneId ? " now" : "") },
       el("b", { textContent: i + 1 }));
-    box.onclick = () => { if (!busy) { sceneId = s.id; if (mode !== "play") mode = "shoot"; refresh(); } };
+    box.onclick = () => { if (!busy) { sceneId = s.id; held = null; if (mode !== "play") mode = "shoot"; refresh(); } };
     for (const f of s.frames) {
       box.append(el("button", {
         ariaLabel: "Look at this picture",
@@ -218,7 +223,8 @@ function snap() {
       const { background } = await api("backgrounds/photo", {});
       movie = await api(path + "background", { scene: sceneId, background, from });
     } else {
-      movie = await api(path + (kind === "empty" ? "stage" : "snap"), { scene: sceneId });
+      movie = await api(path + (kind === "empty" ? "stage" : "snap"), { scene: sceneId, things: scene().things });
+      held = null;
     }
     click();
     $("flash").classList.remove("on");
@@ -317,45 +323,125 @@ async function choosePlace() {
   $("place-list").replaceChildren(
     el("button", { className: "make", onclick: () => { $("places").close(); mode = "drawing"; refresh(); } },
       icon("🖍️"), "My drawing"),
-    el("button", { className: "make", onclick: () => { $("places").close(); askClaude(); } },
-      icon("✨"), "Ask Claude"),
+    ...makers("place", $("places")),
     el("button", { className: now ? "" : "now", onclick: () => pick(null) }, icon("🚫"), "Just my stage"),
     ...list);
   if (!$("places").open) $("places").showModal();
 }
 
-function askClaudeView() {
+// ------------------------------------------------- having something made up
+let wanted = { kind: "place", maker: "claude" };
+const MAKER = { claude: "Claude", meshy: "Meshy" };
+
+function wishView() {
+  const { kind, maker } = wanted;
+  $("wish-title").textContent = kind === "place" ? `✨ What place should ${MAKER[maker]} make?` : `✨ What thing should ${MAKER[maker]} make?`;
+  $("wish-text").placeholder = kind === "place" ? "a castle in the clouds" : "a red dragon";
+  $("painting-title").textContent = `${MAKER[maker]} is making it… it takes up to a minute`;
   $("painting").hidden = !painting;
   $("wish-form").hidden = painting;
 }
 
-function askClaude() {
-  askClaudeView();
+function askFor(kind, maker) {
+  if (!painting) wanted = { kind, maker };
+  wishView();
   $("wish").showModal();
   $("wish-text").focus();
 }
+
+// The yellow tiles that lead to it.
+const makers = (kind, box) => ["claude", ...(movie.meshy ? ["meshy"] : [])].map(maker =>
+  el("button", { className: "make", onclick: () => { box.close(); askFor(kind, maker); } },
+    icon(maker === "claude" ? "✨" : "🪄"), "Ask " + MAKER[maker]));
 
 $("wish-form").onsubmit = async e => {
   e.preventDefault();
   const wish = $("wish-text").value.trim(), forMovie = movie.id, forScene = sceneId, start = from;
   if (!wish || painting) return;
+  const { kind, maker } = wanted;
   painting = true;
-  askClaudeView();
-  let background, error;
+  wishView();
+  let made, error;
   try {
-    ({ background } = await api("backgrounds/paint", { wish }));
+    ({ made } = await api(kind === "place" ? "backgrounds/paint" : "things/make", { wish, maker }));
   } catch (e) { error = e; }
   painting = false;
-  // If the window was closed meanwhile, the painting just waits in Places.
+  // If the window was closed meanwhile, it just waits in its list.
   if (!$("wish").open) return;
-  if (error) { askClaudeView(); return say(...(TROUBLE[error.message] || TROUBLE.paint)); }
+  if (error) { wishView(); return say(...(TROUBLE[error.message] || TROUBLE.paint)); }
   $("wish").close();
   $("wish-text").value = "";
+  if (kind === "thing") return addThing(made);
   job(async () => {
-    movie = await api(`movies/${forMovie}/background`, { scene: forScene, background, from: start });
+    movie = await api(`movies/${forMovie}/background`, { scene: forScene, background: made, from: start });
     if (scene().frames.length) showPlace(); else say("🎨", "Your new place is ready!");
   });
 };
+
+// ----------------------------------------------------------------- things
+// They lie on top of the camera view. Every picture keeps them where they were,
+// so moving one a little between pictures makes it move in the movie.
+let held = null;  // which one the buttons are for
+
+function drawThings() {
+  const box = $("things"), list = scene().things;
+  box.hidden = mode !== "shoot";
+  if (box.hidden || held >= list.length) held = null;
+  if (box.hidden) return;
+  box.replaceChildren(...list.map((t, i) => {
+    const node = el("div", { className: "thing" + (t.flip ? " flip" : "") + (i === held ? " held" : "") },
+      el("img", { src: "/thing/" + t.thing, alt: "", draggable: false }));
+    const put = () => { node.style.left = t.x * 100 + "%"; node.style.top = t.y * 100 + "%"; node.style.width = t.size * 100 + "%"; };
+    put();
+    node.onpointerdown = e => {
+      if (busy) return;
+      e.preventDefault();
+      const area = box.getBoundingClientRect(), dx = t.x * area.width - e.clientX, dy = t.y * area.height - e.clientY;
+      held = i;
+      for (const other of box.querySelectorAll(".thing")) other.classList.toggle("held", other === node);
+      node.setPointerCapture(e.pointerId);
+      node.onpointermove = e => {
+        t.x = Math.min(1, Math.max(0, (e.clientX + dx) / area.width));
+        t.y = Math.min(1, Math.max(0, (e.clientY + dy) / area.height));
+        put();
+      };
+      node.onpointerup = node.onpointercancel = () => { node.onpointermove = null; keepThings(); };
+    };
+    return node;
+  }));
+  if (held === null) return;
+  const change = (text, label, work) => el("button", { textContent: text, ariaLabel: label, onclick: () => { work(list[held]); keepThings(); } });
+  box.append(el("div", { id: "thing-tools" },
+    change("➖", "Smaller", t => { t.size = Math.max(.03, t.size / 1.15); }),
+    change("➕", "Bigger", t => { t.size = Math.min(1.5, t.size * 1.15); }),
+    change("↔️", "Turn around", t => { t.flip = !t.flip; }),
+    change("🗑️", "Take it away", () => { list.splice(held, 1); held = null; }),
+    el("button", { textContent: "👍", ariaLabel: "Done", onclick: () => { held = null; drawThings(); } })));
+}
+
+function keepThings() {
+  drawThings();
+  api(`movies/${movie.id}/things`, { scene: sceneId, things: scene().things }).catch(() => {});  // sent again with the next picture
+}
+
+function addThing(thing) {
+  mode = "shoot";
+  scene().things.push({ thing, x: .5, y: .6, size: .25, flip: false });
+  held = scene().things.length - 1;
+  refresh();
+  keepThings();
+}
+
+async function chooseThing() {
+  stopPlaying();
+  refresh();
+  if (scene().things.length >= 12) return say("🧸", "This picture is full of things already!");
+  const list = (await api("things")).map(t =>
+    el("button", { ariaLabel: "Add this", onclick: () => { $("thing-box").close(); addThing(t); } },
+      el("img", { src: "/thing/" + t, alt: "" })));
+  $("thing-list").replaceChildren(...makers("thing", $("thing-box")), ...list);
+  $("thing-box").showModal();
+}
 
 // ---------------------------------------------------------------- talking
 // Each 🎤 fills in the box next to it. Pressing it again means "I'm done".
@@ -402,6 +488,7 @@ $("snap").onclick = $("stage-snap").onclick = snap;
 $("play").onclick = play;
 $("oops").onclick = () => { const last = scene().frames.at(-1); if (last) remove(last.id); };
 $("place").onclick = () => { if (!busy) { from = null; choosePlace(); } };
+$("add").onclick = () => { if (!busy) chooseThing(); };
 $("from-here").onclick = () => { if (!busy) { from = looking; mode = "shoot"; choosePlace(); } };
 $("cancel").onclick = $("keep").onclick = () => { mode = "shoot"; refresh(); };
 $("throw").onclick = () => { if (looking) remove(looking); };

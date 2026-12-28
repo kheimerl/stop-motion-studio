@@ -27,6 +27,7 @@
       <img id="ghost" alt="" hidden>
       <canvas id="player" width="1280" height="720" hidden></canvas>
       <img id="look" alt="" hidden>
+      <div id="things" hidden></div>
       <div id="trouble" hidden></div>
       <div id="wait" hidden></div>
       <div id="flash"></div>
@@ -34,6 +35,7 @@
     </div>
     <nav id="tools">
       <button id="place"><i>🌄</i>Place</button>
+      <button id="add"><i>🧸</i>Things</button>
       <button id="snap" aria-label="Take a picture">📷</button>
       <button id="play"><i>▶️</i>Play</button>
       <button id="oops"><i>↩️</i>Oops</button>
@@ -60,10 +62,16 @@
   <button id="new-stage" class="quiet">📷 Toys not cut out well? Take a picture of the empty stage</button>
 </dialog>
 
+<dialog id="thing-box">
+  <button class="close" aria-label="Close">✖️</button>
+  <h2>What do you want to add?</h2>
+  <div id="thing-list"></div>
+</dialog>
+
 <dialog id="wish">
   <button class="close" aria-label="Close">✖️</button>
   <form id="wish-form">
-    <h2>✨ What should Claude paint?</h2>
+    <h2 id="wish-title"></h2>
     <div class="say">
       <input id="wish-text" maxlength="200" autocomplete="off" placeholder="a candy castle in the clouds">
       <button type="button" class="mic" aria-label="Say it">🎤</button>
@@ -71,8 +79,8 @@
     <p class="heard"></p>
     <button class="go">🎨 Paint it!</button>
   </form>
-  <div id="painting" hidden><i>🎨</i><h2>Claude is painting… it takes up to a minute</h2>
-    <p>If you close this, look for your picture in Places later.</p></div>
+  <div id="painting" hidden><i>🎨</i><h2 id="painting-title"></h2>
+    <p>If you close this, look for it here later.</p></div>
 </dialog>
 
 <dialog id="rename">

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 import numpy as np
 
-from . import cutout, live, painter, vision, voice
+from . import cutout, live, meshy, painter, vision, voice
 from .camera import Camera, FakeCamera
 from .store import FPS, Missing, Store, jpeg, load
 
@@ -44,9 +44,10 @@ class Studio:
                     for f, v, b in zip(s["frames"], self.store.versions(s), places)]
             now = places[-1] if places else s["background"]  # for the next picture
             scenes.append({"id": s["id"], "frames": pics, "stage": bool(s["stage"]),
-                           "background": now, "placed": self.store.placed(s, now)})
+                           "background": now, "placed": self.store.placed(s, now),
+                           "things": s.get("now", [])})
         return {"id": movie["id"], "name": movie["name"], "scenes": scenes, "fps": FPS,
-                "clever": cutout.ready(), "voice": voice.ready(),
+                "clever": cutout.ready(), "voice": voice.ready(), "meshy": bool(meshy.key()),
                 "livePlaces": cutout.ready(careful=False)}
 
     def shoot(self, empty=False):
@@ -54,6 +55,23 @@ class Studio:
         if data is None:
             raise NoCamera()
         return data
+
+    def make(self, kind, body):
+        """Have Claude or Meshy make a place or a thing. Returns its id."""
+        wish = painter.tidy(body.get("wish", ""))
+        if body.get("maker") == "meshy":
+            data = np.frombuffer(getattr(meshy, kind)(wish), np.uint8)
+            img = cv2.imdecode(data, cv2.IMREAD_UNCHANGED if kind == "thing" else cv2.IMREAD_COLOR)
+            if img is None:
+                raise painter.CannotPaint("Meshy's picture cannot be read")
+        else:
+            img = getattr(painter, kind)(wish)
+        if kind == "place":
+            return self.store.add_background(jpeg(vision.fill(img, (1280, 720))))
+        try:
+            return self.store.add_thing(img)
+        except ValueError as e:
+            raise painter.CannotPaint(f"cannot use this thing: {e}")
 
     def get(self, parts):
         match parts:
@@ -63,6 +81,8 @@ class Studio:
                 return self.view(self.store.movie(mid))
             case ["backgrounds"]:
                 return self.store.backgrounds()
+            case ["things"]:
+                return self.store.things()
             case ["camera"]:
                 return {"status": self.camera.status}
             case ["listen"]:
@@ -83,7 +103,9 @@ class Studio:
                 return self.view(store.add_scene(mid))
             case ["movies", mid, "snap"]:
                 store.scene(store.movie(mid), body.get("scene"))
-                return self.view(store.add_frame(mid, body["scene"], self.shoot()))
+                return self.view(store.add_frame(mid, body["scene"], self.shoot(), body.get("things")))
+            case ["movies", mid, "things"]:
+                return self.view(store.set_things(mid, body.get("scene"), body.get("things")))
             case ["movies", mid, "remove"]:
                 return self.view(store.remove_frame(mid, body.get("scene"), body.get("frame")))
             case ["movies", mid, "stage"]:
@@ -104,8 +126,9 @@ class Studio:
                 img = cv2.imdecode(np.frombuffer(self.shoot(), np.uint8), cv2.IMREAD_COLOR)
                 return {"background": store.add_background(jpeg(vision.crop(img)))}
             case ["backgrounds", "paint"]:
-                picture = painter.paint(body.get("wish", ""))
-                return {"background": store.add_background(jpeg(picture))}
+                return {"made": self.make("place", body)}
+            case ["things", "make"]:
+                return {"made": self.make("thing", body)}
         raise Missing()
 
 
@@ -150,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "mic"}, 503)
         except painter.CannotPaint as e:
             print("painting failed:", e, file=sys.stderr)
-            self._json({"error": "paint"}, 502)
+            self._json({"error": e.why}, 502)
         except Exception:
             traceback.print_exc()
             self._json({"error": "oops"}, 500)
@@ -189,6 +212,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._picture(store.raw(mid, fid), False)
             case ["background", bid]:
                 self._picture(store.background(bid), "small" in query)
+            case ["thing", tid]:
+                self._send(store.thing(tid).read_bytes(), "image/png", cache="private, max-age=86400")
             case [""]:
                 self._static("index.html")
             case ["static", name]:

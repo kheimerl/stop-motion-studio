@@ -5,11 +5,12 @@
     <root>/<movie>/trash/         pictures the kids threw away
     <root>/<movie>/cache/         finished pictures; safe to delete
     <root>/trash/<movie>/         whole movies that were thrown away
-    <root>/backgrounds/           drawings and Claude pictures
+    <root>/backgrounds/           drawings and made-up places
+    <root>/things/                made-up things to put in a scene, see-through PNGs
     <root>/<Movie name>.mp4       saved movies
 
 A scene has frames, an optional background (which `changes` can switch at
-any frame), and an optional picture of its
+any frame), `things` lying on each frame, and an optional picture of its
 empty stage that makes cutting out the toys more exact. Raw pictures are never changed, so either can be changed later.
 """
 import hashlib
@@ -31,6 +32,7 @@ import numpy as np
 from . import cutout, vision
 
 FPS = 8  # pictures per second in the finished movie
+MOST_THINGS = 12  # in one picture
 LOOK = 2  # raise this when finished pictures should be made afresh
 HERE = Path(__file__).parent
 ID = re.compile(r"[a-z0-9]{1,40}")
@@ -179,12 +181,36 @@ class Store:
                 self._save(movie)
             return movie
 
-    def add_frame(self, mid, sid, data):
+    def _clean_things(self, things):
+        """Check what a page sent: [{thing, x, y, size, flip}], as shares of the picture."""
+        clean = []
+        for t in list(things or [])[:MOST_THINGS]:
+            self.thing(t["thing"])
+            place = {k: min(max(float(t[k]), low), high)
+                     for k, low, high in (("x", 0, 1), ("y", 0, 1), ("size", 0.03, 1.5))}
+            if not all(v == v for v in place.values()):  # NaN
+                raise Missing("place")
+            clean.append({"thing": t["thing"], **place, "flip": bool(t.get("flip"))})
+        return clean
+
+    def set_things(self, mid, sid, things):
+        """Where things are now; the next picture is taken with them."""
+        with self.lock:
+            movie = self.movie(mid)
+            self.scene(movie, sid)["now"] = self._clean_things(things)
+            self._save(movie)
+            return movie
+
+    def add_frame(self, mid, sid, data, things=None):
         with self.lock:
             movie = self.movie(mid)
             scene, fid = self.scene(movie, sid), new_id()
             write_atomic(self.raw(mid, fid), data)
             scene["frames"].append(fid)
+            if things is not None:
+                scene["now"] = self._clean_things(things)
+            if scene.get("now"):
+                scene.setdefault("things", {})[fid] = scene["now"]
             self._save(movie)
         if cutout.ready():
             self.ahead.put((mid, fid))
@@ -199,6 +225,7 @@ class Store:
                 del places[scene["frames"].index(fid)]
                 scene["frames"].remove(fid)
                 self._set_places(scene, places)
+                scene.get("things", {}).pop(fid, None)
                 self._save(movie)
                 trash = self._dir(mid) / "trash"
                 trash.mkdir(exist_ok=True)
@@ -263,6 +290,35 @@ class Store:
         write_atomic(self.root / "backgrounds" / f"{bid}.jpg", data)
         return bid
 
+    # ------------------------------------------------------------ things
+    def things(self):
+        return [p.stem for p in sorted((self.root / "things").glob("*.png"), reverse=True)]
+
+    def thing(self, tid):
+        path = self.root / "things" / f"{check(tid)}.png"
+        if not path.exists():
+            raise Missing(tid)
+        return path
+
+    def add_thing(self, img):
+        """Keep a picture of one thing, trimmed to the thing itself."""
+        if img.ndim != 3 or img.shape[2] != 4 or (img[..., 3] < 128).mean() < 0.02:
+            # Nothing was see-through after all: cut it out ourselves.
+            img = img[..., :3] if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            if not cutout.ready():
+                raise ValueError("no see-through background")
+            img = np.dstack([img, np.uint8(vision.sharpen(cutout.careful(img)) * 255)])
+        rows, cols = np.where(img[..., 3] > 24)
+        if not len(rows):
+            raise ValueError("an empty picture")
+        img = img[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+        shrink = min(1, 1000 / max(img.shape[:2]))
+        if shrink < 1:
+            img = vision.resize_clear(img, shrink)
+        tid = new_id()
+        write_atomic(self.root / "things" / f"{tid}.png", cv2.imencode(".png", img)[1].tobytes())
+        return tid
+
     # --------------------------------------------------- finished pictures
     @staticmethod
     def versions(scene):
@@ -273,6 +329,8 @@ class Store:
             h.update(fid.encode())
             own = h.copy()
             own.update(repr(Store.placed(scene, bid) and bid).encode())
+            if scene.get("things", {}).get(fid):
+                own.update(json.dumps(scene["things"][fid]).encode())
             tags.append(own.hexdigest()[:12])
         return tags
 
@@ -333,6 +391,9 @@ class Store:
             h, w = out.shape[:2]
             back = vision.fill(load(self.background(bid)), (w, h))
             out = vision.composite(out, mask, back)
+        for t in scene.get("things", {}).get(scene["frames"][i], []):
+            img = cv2.imread(str(self.thing(t["thing"])), cv2.IMREAD_UNCHANGED)
+            out = vision.stick(out, img, t["x"], t["y"], t["size"], t["flip"])
         return out
 
     def _align(self, mid, scene, upto):

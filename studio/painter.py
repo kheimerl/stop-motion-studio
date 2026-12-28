@@ -1,4 +1,4 @@
-"""Backgrounds painted by Claude, as SVG drawings.
+"""Backgrounds and things painted by Claude, as SVG drawings.
 
 Only the words the child typed or said are sent, as text. No photos leave this computer.
 """
@@ -36,12 +36,30 @@ only: no <image>, <script>, <style>, <foreignObject>, animation or outside \
 links. Stay under 250 lines."""
 
 
+ASK_THING = """You make cut-out props for stop-motion films. Reply with one SVG \
+drawing and nothing else.
+
+- viewBox="0 0 800 800", showing one single object or character: whole, centred, \
+seen from the front, nearly filling the picture.
+- Everything around it stays see-through: no background, no ground, no shadow.
+- Follow the style and mood that are asked for. If none is given, make it detailed \
+and believable, with shading, texture and one light source from the upper left.
+- No writing or letters.
+- Plain SVG shapes, paths, gradients and filters (blur, turbulence, lighting) only: \
+no <image>, <script>, <style>, <foreignObject>, animation or outside links. Stay \
+under 250 lines."""
+
+
 class CannotPaint(Exception):
-    pass
+    """`why` picks the message that is shown: paint, refused, meshy-key, meshy-credits."""
+
+    def __init__(self, detail, why="paint"):
+        super().__init__(detail)
+        self.why = why
 
 
-def rasterize(svg):
-    """Draw an untrusted SVG string as a BGR picture."""
+def rasterize(svg, size=SIZE, clear=False):
+    """Draw an untrusted SVG string as a BGR picture, or BGRA if `clear`."""
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", svg, re.I) or len(svg) > 400_000:
         raise CannotPaint("unexpected drawing")
     try:
@@ -55,7 +73,7 @@ def rasterize(svg):
         for key, value in node.attrib.items():
             if key.rsplit("}", 1)[-1] == "href" and not value.startswith("#"):
                 raise CannotPaint("outside link")
-    w, h = SIZE
+    w, h = size
     tree.set("width", str(w))
     tree.set("height", str(h))
     try:
@@ -67,6 +85,11 @@ def rasterize(svg):
     except Exception as e:
         raise CannotPaint(f"could not draw it: {e}")
     img = np.stack(rows).reshape(len(rows), -1, deep).astype(np.float32)
+    if clear:
+        if deep != 4:
+            raise CannotPaint("nothing see-through around it")
+        img = img[..., [2, 1, 0, 3]].astype(np.uint8)
+        return img if img.shape[:2] == (h, w) else cv2.resize(img, (w, h))
     if deep == 4:  # put anything see-through on white
         alpha = img[..., 3:] / 255
         img = img[..., :3] * alpha + 255 * (1 - alpha)
@@ -74,16 +97,28 @@ def rasterize(svg):
     return img if img.shape[:2] == (h, w) else cv2.resize(img, (w, h))
 
 
-def paint(wish, timeout=180, model="sonnet", effort="low"):
+def tidy(wish):
     wish = " ".join(str(wish).split())[:300]
     if not wish:
         raise CannotPaint("nothing asked for")
+    return wish
+
+
+def place(wish):
+    return rasterize(_ask(ASK, "The backdrop: " + wish))
+
+
+def thing(wish):
+    return rasterize(_ask(ASK_THING, "The prop: " + wish), (800, 800), clear=True)
+
+
+def _ask(system, wish, timeout=180, model="sonnet", effort="low"):
     with tempfile.TemporaryDirectory() as empty:
         try:
             done = subprocess.run(
                 ["claude", "-p", "--safe-mode", "--tools", "", "--no-session-persistence",
-                 "--model", model, "--effort", effort, "--system-prompt", ASK],
-                input=f"The backdrop: {wish}", text=True, capture_output=True,
+                 "--model", model, "--effort", effort, "--system-prompt", system],
+                input=wish, text=True, capture_output=True,
                 timeout=timeout, cwd=empty)
         except FileNotFoundError:
             raise CannotPaint("Claude is not installed")
@@ -92,4 +127,4 @@ def paint(wish, timeout=180, model="sonnet", effort="low"):
     found = re.search(r"<svg\b.*</svg>", done.stdout, re.S)
     if done.returncode or not found:
         raise CannotPaint((done.stderr or done.stdout).strip()[:300] or "no drawing")
-    return rasterize(found.group())
+    return found.group()

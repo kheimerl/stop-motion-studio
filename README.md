@@ -8,6 +8,9 @@ A very simple stop-motion app for kids and a HUE HD camera.
 - **Oops** takes away the last picture. Tap any small picture to throw that one away.
 - **Place** puts the scene somewhere else: a ready-made place, a photographed
   drawing, or something Claude paints. The camera view shows it straight away.
+- **Things** adds something made up, like a dragon. Drag it anywhere on the camera view.
+  It stays there in every picture until it is moved, so moving it a little between
+  pictures brings it to life. Things are always in front of the toys.
 - To switch places partway through a scene, tap the picture where it should change and
   press **New place from here**. Places can be swapped at any time, even in old movies.
 - **New scene** adds to the same movie. Tap a scene to add more pictures to it.
@@ -30,6 +33,15 @@ A very simple stop-motion app for kids and a HUE HD camera.
   picture of the empty stage" in Places, and retake it if the stage or light changes.
 - 🎤 next to a text box lets kids say it instead. It uses the microphone chosen in
   Ubuntu's Settings; speech becomes text on this computer and the sound isn't kept.
+- "Ask Meshy" appears once there is a [Meshy](https://www.meshy.ai) API key, which needs
+  a paid plan (Pro or higher). Make one at <https://www.meshy.ai/developers/keys>, then:
+
+      mkdir -p ~/.config/stop-motion-studio
+      nano ~/.config/stop-motion-studio/meshy-key    # paste the key, save
+      chmod 600 ~/.config/stop-motion-studio/meshy-key
+
+  Every picture it makes uses credits. Only the words in the box are sent. The model is
+  `MODEL` in `studio/meshy.py`.
 - "Ask Claude" runs the `claude` command with your account and sends only the
   words in the box. Everything else stays on this computer.
 - The movie speed is `FPS` in `studio/store.py`.
